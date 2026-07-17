@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admin Review — Lions Club Brigade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@500;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a href="index.html" class="brand"><span class="brand-mark">LB</span>Lions Club Brigade</a>
+    <nav class="main-nav"><a href="index.html">Home</a><a href="blog.html">Field Log</a></nav>
+    <span class="pill" style="background:rgba(255,255,255,0.15); color:#fff;">Admin</span>
+  </div>
+</header>
+
+<div id="loginGate" class="auth-shell">
+  <div class="eyebrow">Admin Sign In</div>
+  <h2 style="margin:8px 0 22px;">Review queue</h2>
+  <div class="form-field"><label for="a-email">Email</label><input type="email" id="a-email" /></div>
+  <div class="form-field"><label for="a-pass">Password</label><input type="password" id="a-pass" /></div>
+  <button id="loginBtn" class="btn btn-blue" style="width:100%; justify-content:center;">Sign In</button>
+  <div id="loginStatus" class="status-msg"></div>
+</div>
+
+<div id="notAdmin" class="auth-shell" style="display:none; text-align:center;">
+  <p>Your account isn't marked as an admin yet.</p>
+  <p class="form-note">Set <code>is_admin = true</code> for your row in Supabase → Table Editor → members.</p>
+</div>
+
+<section id="adminArea" class="wrap" style="display:none; max-width:720px;">
+  <div class="eyebrow">Pending Field Log Entries</div>
+  <h1>Review &amp; Approve</h1>
+  <p style="color:var(--ink-soft);">Signed in as <span id="whoami"></span> · <a href="#" id="signOutBtn" style="color:var(--lion-blue);">Sign out</a></p>
+
+  <div id="queue" style="margin-top:24px;">
+    <p style="color:var(--ink-soft);">Loading pending entries…</p>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+  function esc(str) {
+    const d = document.createElement('div');
+    d.textContent = str || '';
+    return d.innerHTML;
+  }
+
+  const loginGate = document.getElementById('loginGate');
+  const notAdmin = document.getElementById('notAdmin');
+  const adminArea = document.getElementById('adminArea');
+
+  async function checkSession() {
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    if (!session) {
+      loginGate.style.display = 'block';
+      notAdmin.style.display = 'none';
+      adminArea.style.display = 'none';
+      return;
+    }
+    const { data: memberRow } = await supabaseClient
+      .from('members')
+      .select('is_admin')
+      .eq('user_id', session.user.id)
+      .single();
+
+    if (memberRow && memberRow.is_admin) {
+      loginGate.style.display = 'none';
+      notAdmin.style.display = 'none';
+      adminArea.style.display = 'block';
+      document.getElementById('whoami').textContent = session.user.email;
+      loadQueue();
+    } else {
+      loginGate.style.display = 'none';
+      notAdmin.style.display = 'block';
+      adminArea.style.display = 'none';
+    }
+  }
+  checkSession();
+
+  document.getElementById('loginBtn').addEventListener('click', async () => {
+    const email = document.getElementById('a-email').value;
+    const password = document.getElementById('a-pass').value;
+    const statusEl = document.getElementById('loginStatus');
+    const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+    if (error) {
+      statusEl.textContent = "Sign in failed — check your email and password.";
+      statusEl.className = 'status-msg err';
+    } else {
+      checkSession();
+    }
+  });
+
+  document.getElementById('signOutBtn').addEventListener('click', async (e) => {
+    e.preventDefault();
+    await supabaseClient.auth.signOut();
+    checkSession();
+  });
+
+  async function loadQueue() {
+    const el = document.getElementById('queue');
+    const { data, error } = await supabaseClient
+      .from('posts')
+      .select('id, title, excerpt, body, author_name, submitted_at')
+      .eq('status', 'pending')
+      .order('submitted_at', { ascending: true });
+
+    if (error || !data || data.length === 0) {
+      el.innerHTML = `<p style="color:var(--ink-soft);">Nothing waiting for review right now.</p>`;
+      return;
+    }
+
+    el.innerHTML = data.map(p => `
+      <div class="queue-item" data-id="${p.id}">
+        <div style="font-family:var(--font-mono); font-size:0.78rem; color:var(--ink-soft);">Submitted by ${esc(p.author_name)}</div>
+        <div style="font-family:var(--font-display); font-size:1.1rem; margin:6px 0;">${esc(p.title)}</div>
+        <div style="font-size:0.85rem; color:var(--ink-soft); margin-bottom:8px;">${esc(p.excerpt || '')}</div>
+        <div style="font-size:0.9rem; white-space:pre-wrap; max-height:160px; overflow:auto; border-top:1px solid var(--line); padding-top:10px;">${esc(p.body)}</div>
+        <div class="queue-actions">
+          <button class="btn btn-approve approve-btn">Approve &amp; Publish</button>
+          <button class="btn btn-reject reject-btn">Reject</button>
+        </div>
+      </div>
+    `).join('');
+
+    el.querySelectorAll('.approve-btn').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const id = e.target.closest('.queue-item').dataset.id;
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        await supabaseClient.from('posts').update({
+          status: 'published',
+          published_at: new Date().toISOString(),
+          reviewed_by: session.user.id
+        }).eq('id', id);
+        loadQueue();
+      });
+    });
+
+    el.querySelectorAll('.reject-btn').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const id = e.target.closest('.queue-item').dataset.id;
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        await supabaseClient.from('posts').update({
+          status: 'rejected',
+          reviewed_by: session.user.id
+        }).eq('id', id);
+        loadQueue();
+      });
+    });
+  }
+</script>
+
+</body>
+</html>

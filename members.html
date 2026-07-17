@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Member Hub — Lions Club Brigade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@500;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a href="index.html" class="brand">
+      <span class="brand-mark">LB</span>
+      Lions Club Brigade
+    </a>
+    <nav class="main-nav">
+      <a href="index.html">Home</a>
+      <a href="blog.html">Field Log</a>
+      <a href="events.html">Events</a>
+    </nav>
+    <span class="pill" style="background:rgba(255,255,255,0.15); color:#fff;">Members Only</span>
+  </div>
+</header>
+
+<!-- Login gate -->
+<div id="loginGate" class="auth-shell">
+  <div class="eyebrow">Member Sign In</div>
+  <h2 style="margin:8px 0 22px;">Welcome back</h2>
+  <div class="form-field">
+    <label for="m-email">Email</label>
+    <input type="email" id="m-email" />
+  </div>
+  <div class="form-field">
+    <label for="m-pass">Password</label>
+    <input type="password" id="m-pass" />
+  </div>
+  <button id="loginBtn" class="btn btn-blue" style="width:100%; justify-content:center;">Sign In</button>
+  <div id="loginStatus" class="status-msg"></div>
+  <p class="form-note" style="margin-top:16px;">New members are added by the admin in Supabase — see README.md → "Adding members."</p>
+</div>
+
+<!-- Member dashboard -->
+<section id="dashboard" class="wrap" style="display:none;">
+  <div class="eyebrow">Member Hub</div>
+  <h1>Hey, <span id="whoami"></span> 👋</h1>
+  <p style="color:var(--ink-soft);"><a href="#" id="signOutBtn" style="color:var(--lion-blue);">Sign out</a></p>
+
+  <div class="member-grid" style="margin-top:30px;">
+    <div class="card">
+      <div class="eyebrow" style="margin-bottom:14px;">🎂 Upcoming Birthdays</div>
+      <div id="birthdayList"><p style="color:var(--ink-soft); font-size:0.9rem;">Loading…</p></div>
+    </div>
+
+    <div class="card">
+      <div class="eyebrow" style="margin-bottom:14px;">📅 Upcoming Meetings</div>
+      <div id="meetingList"><p style="color:var(--ink-soft); font-size:0.9rem;">Loading…</p></div>
+    </div>
+
+    <div class="card">
+      <div class="eyebrow" style="margin-bottom:14px;">🎉 Club Notes</div>
+      <div id="notesList"><p style="color:var(--ink-soft); font-size:0.9rem;">Loading…</p></div>
+    </div>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+  function esc(str) {
+    const d = document.createElement('div');
+    d.textContent = str || '';
+    return d.innerHTML;
+  }
+
+  const loginGate = document.getElementById('loginGate');
+  const dashboard = document.getElementById('dashboard');
+
+  async function checkSession() {
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    if (session) {
+      loginGate.style.display = 'none';
+      dashboard.style.display = 'block';
+      document.getElementById('whoami').textContent = session.user.email.split('@')[0];
+      loadDashboard();
+    } else {
+      loginGate.style.display = 'block';
+      dashboard.style.display = 'none';
+    }
+  }
+  checkSession();
+
+  document.getElementById('loginBtn').addEventListener('click', async () => {
+    const email = document.getElementById('m-email').value;
+    const password = document.getElementById('m-pass').value;
+    const statusEl = document.getElementById('loginStatus');
+    const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+    if (error) {
+      statusEl.textContent = "Sign in failed — check your email and password.";
+      statusEl.className = 'status-msg err';
+    } else {
+      checkSession();
+    }
+  });
+
+  document.getElementById('signOutBtn').addEventListener('click', async (e) => {
+    e.preventDefault();
+    await supabaseClient.auth.signOut();
+    checkSession();
+  });
+
+  async function loadDashboard() {
+    // Upcoming birthdays — members table stores birthday as a date;
+    // we sort by month/day so it wraps correctly around the new year.
+    const { data: members } = await supabaseClient
+      .from('members')
+      .select('full_name, birthday')
+      .order('birthday', { ascending: true });
+
+    const birthdayEl = document.getElementById('birthdayList');
+    if (members && members.length) {
+      birthdayEl.innerHTML = members.slice(0, 6).map(m => {
+        const d = new Date(m.birthday);
+        const nice = d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+        return `<div style="display:flex; justify-content:space-between; padding:6px 0; font-size:0.9rem;">
+          <span>${esc(m.full_name)}</span><span style="font-family:var(--font-mono); color:var(--ink-soft);">${nice}</span>
+        </div>`;
+      }).join('');
+    } else {
+      birthdayEl.innerHTML = `<p style="color:var(--ink-soft); font-size:0.9rem;">No birthdays on file yet.</p>`;
+    }
+
+    // Upcoming meetings
+    const { data: meetings } = await supabaseClient
+      .from('events')
+      .select('title, event_date, location')
+      .gte('event_date', new Date().toISOString())
+      .order('event_date', { ascending: true })
+      .limit(5);
+
+    const meetingEl = document.getElementById('meetingList');
+    if (meetings && meetings.length) {
+      meetingEl.innerHTML = meetings.map(m => {
+        const d = new Date(m.event_date).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        return `<div style="padding:6px 0; font-size:0.9rem;">
+          <div style="font-weight:600;">${esc(m.title)}</div>
+          <div style="color:var(--ink-soft); font-family:var(--font-mono); font-size:0.82rem;">${d}${m.location ? ' · ' + esc(m.location) : ''}</div>
+        </div>`;
+      }).join('');
+    } else {
+      meetingEl.innerHTML = `<p style="color:var(--ink-soft); font-size:0.9rem;">No meetings scheduled yet.</p>`;
+    }
+
+    // Club notes / fun updates
+    const { data: notes } = await supabaseClient
+      .from('club_notes')
+      .select('content, posted_at')
+      .order('posted_at', { ascending: false })
+      .limit(5);
+
+    const notesEl = document.getElementById('notesList');
+    if (notes && notes.length) {
+      notesEl.innerHTML = notes.map(n => `<p style="font-size:0.9rem; padding:6px 0; border-bottom:1px solid var(--line);">${esc(n.content)}</p>`).join('');
+    } else {
+      notesEl.innerHTML = `<p style="color:var(--ink-soft); font-size:0.9rem;">Nothing posted yet — add club notes in Supabase's "club_notes" table.</p>`;
+    }
+  }
+</script>
+
+</body>
+</html>

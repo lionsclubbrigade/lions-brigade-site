@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Field Log — Lions Club Brigade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@500;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a href="index.html" class="brand">
+      <span class="brand-mark">LB</span>
+      Lions Club Brigade
+    </a>
+    <nav class="main-nav">
+      <a href="index.html">Home</a>
+      <a href="blog.html" class="active">Field Log</a>
+      <a href="board.html">Our Board</a>
+      <a href="transparency.html">Transparency</a>
+      <a href="events.html">Events</a>
+      <a href="members.html">Member Login</a>
+    </nav>
+    <a href="index.html#donate" class="btn btn-outline" style="padding:9px 18px;">Donate</a>
+  </div>
+</header>
+
+<section style="padding-bottom:0;">
+  <div class="wrap">
+    <div class="eyebrow">Monthly Activity Record</div>
+    <h1>The Field Log</h1>
+    <p style="max-width:60ch; color:var(--ink-soft);">Every entry below is written by a member who was on the ground. Filed monthly, unedited for spin.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div id="ledger" class="ledger">
+      <p style="color:var(--ink-soft); padding:24px 0;">Loading entries…</p>
+    </div>
+  </div>
+</section>
+
+<!-- Single-post view, shown when a post is opened -->
+<section id="postView" class="wrap" style="display:none; max-width:720px;"></section>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div>Lions Club Brigade · Community Service Chapter</div>
+    <div class="footer-links">
+      <a href="index.html">Home</a>
+      <a href="members.html">Members</a>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+  function esc(str) {
+    const d = document.createElement('div');
+    d.textContent = str || '';
+    return d.innerHTML;
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  const postId = params.get('post');
+
+  async function loadList() {
+    const el = document.getElementById('ledger');
+    const { data, error } = await supabaseClient
+      .from('posts')
+      .select('id, title, excerpt, published_at')
+      .eq('status', 'published')
+      .order('published_at', { ascending: false });
+
+    if (error) {
+      el.innerHTML = `<p style="color:#B3261E;">Could not load entries. Check your Supabase config.</p>`;
+      return;
+    }
+    if (!data || data.length === 0) {
+      el.innerHTML = `<p style="color:var(--ink-soft); padding:24px 0;">No entries published yet.</p>`;
+      return;
+    }
+
+    el.innerHTML = data.map((post, i) => {
+      const num = String(data.length - i).padStart(3, '0');
+      const date = new Date(post.published_at).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
+      return `
+        <a href="blog.html?post=${post.id}" class="ledger-entry">
+          <span class="entry-no">No. ${num}</span>
+          <span>
+            <span class="entry-title">${esc(post.title)}</span>
+            <div class="entry-excerpt">${esc(post.excerpt || '')}</div>
+          </span>
+          <span class="entry-meta">Filed ${date}</span>
+        </a>
+      `;
+    }).join('');
+  }
+
+  async function loadSinglePost(id) {
+    document.getElementById('ledger').parentElement.style.display = 'none';
+    const view = document.getElementById('postView');
+    view.style.display = 'block';
+
+    const { data, error } = await supabaseClient
+      .from('posts')
+      .select('title, body, published_at, author_name')
+      .eq('id', id)
+      .eq('status', 'published')
+      .single();
+
+    if (error || !data) {
+      view.innerHTML = `<p>Entry not found. <a href="blog.html">Back to Field Log</a></p>`;
+      return;
+    }
+
+    const date = new Date(data.published_at).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' });
+    view.innerHTML = `
+      <a href="blog.html" style="font-family:var(--font-mono); font-size:0.82rem; color:var(--lion-blue);">← Back to Field Log</a>
+      <div class="eyebrow" style="margin-top:22px;">Filed ${date}${data.author_name ? ' · ' + esc(data.author_name) : ''}</div>
+      <h1>${esc(data.title)}</h1>
+      <div style="font-size:1.02rem; white-space:pre-wrap;">${esc(data.body)}</div>
+    `;
+  }
+
+  if (postId) {
+    loadSinglePost(postId);
+  } else {
+    loadList();
+  }
+</script>
+
+</body>
+</html>

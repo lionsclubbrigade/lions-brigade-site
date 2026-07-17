@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Events — Lions Club Brigade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@500;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a href="index.html" class="brand"><span class="brand-mark">LB</span>Lions Club Brigade</a>
+    <nav class="main-nav">
+      <a href="index.html">Home</a>
+      <a href="blog.html">Field Log</a>
+      <a href="board.html">Our Board</a>
+      <a href="transparency.html">Transparency</a>
+      <a href="events.html" class="active">Events</a>
+    </nav>
+    <a href="index.html#donate" class="btn btn-outline" style="padding:9px 18px;">Donate</a>
+  </div>
+</header>
+
+<section style="padding-bottom:0;">
+  <div class="wrap">
+    <div class="eyebrow">Public Calendar</div>
+    <h1>Upcoming Events</h1>
+    <p style="max-width:60ch; color:var(--ink-soft);">Community drives and open events anyone can join. Members also see internal meetings on the Member Hub.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap" style="max-width:720px;">
+    <div id="eventList">
+      <p style="color:var(--ink-soft);">Loading events…</p>
+    </div>
+  </div>
+</section>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div>Lions Club Brigade · Community Service Chapter · Bengaluru</div>
+    <div class="footer-links"><a href="index.html">Home</a><a href="members.html">Members</a></div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+  function esc(str) {
+    const d = document.createElement('div');
+    d.textContent = str || '';
+    return d.innerHTML;
+  }
+
+  async function loadEvents() {
+    const el = document.getElementById('eventList');
+    const { data, error } = await supabaseClient
+      .from('events')
+      .select('title, event_date, location, description')
+      .eq('is_public', true)
+      .gte('event_date', new Date().toISOString())
+      .order('event_date', { ascending: true });
+
+    if (error || !data || data.length === 0) {
+      el.innerHTML = `<p style="color:var(--ink-soft);">No public events scheduled right now — check back soon.</p>`;
+      return;
+    }
+
+    el.innerHTML = data.map(ev => {
+      const d = new Date(ev.event_date);
+      const day = d.getDate();
+      const mon = d.toLocaleDateString('en-IN', { month: 'short' });
+      const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+      return `
+        <div class="event-row">
+          <div class="event-date-block"><div class="day">${day}</div><div class="mon">${mon}</div></div>
+          <div>
+            <div style="font-family:var(--font-display); font-size:1.05rem;">${esc(ev.title)}</div>
+            <div style="font-size:0.85rem; color:var(--ink-soft); margin-top:4px;">${esc(ev.description || '')}</div>
+          </div>
+          <div style="font-family:var(--font-mono); font-size:0.8rem; color:var(--ink-soft); text-align:right;">
+            ${time}${ev.location ? '<br/>' + esc(ev.location) : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+  loadEvents();
+</script>
+
+</body>
+</html>

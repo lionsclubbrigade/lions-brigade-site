@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Write a Field Log Entry — Lions Club Brigade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@500;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a href="index.html" class="brand"><span class="brand-mark">LB</span>Lions Club Brigade</a>
+    <nav class="main-nav">
+      <a href="blog.html">Field Log</a>
+      <a href="index.html">Home</a>
+    </nav>
+    <span class="pill" style="background:rgba(255,255,255,0.15); color:#fff;">Writer Access</span>
+  </div>
+</header>
+
+<div id="loginGate" class="auth-shell">
+  <div class="eyebrow">Writer Sign In</div>
+  <h2 style="margin:8px 0 22px;">Log in to write</h2>
+  <div class="form-field">
+    <label for="w-email">Email</label>
+    <input type="email" id="w-email" />
+  </div>
+  <div class="form-field">
+    <label for="w-pass">Password</label>
+    <input type="password" id="w-pass" />
+  </div>
+  <button id="loginBtn" class="btn btn-blue" style="width:100%; justify-content:center;">Sign In</button>
+  <div id="loginStatus" class="status-msg"></div>
+  <p class="form-note" style="margin-top:16px;">Writer accounts are added by the site admin in Supabase — see README.md → "Adding blog writers."</p>
+</div>
+
+<section id="publishArea" class="wrap" style="display:none; max-width:640px;">
+  <div class="eyebrow">New Entry</div>
+  <h1>File this month's activity</h1>
+  <p style="color:var(--ink-soft);">Signed in as <span id="whoami" style="font-weight:600;"></span> · <a href="#" id="signOutBtn" style="color:var(--lion-blue);">Sign out</a></p>
+
+  <div class="privacy-banner" style="margin:16px 0;">
+    <span>📝</span>
+    <span>Your entry goes to an admin for review before it appears publicly — this keeps everything published on the site accurate and on-brand.</span>
+  </div>
+
+  <form id="postForm" class="card">
+    <div class="form-field">
+      <label for="p-title">Title</label>
+      <input type="text" id="p-title" required placeholder="e.g. School Supply Drive — July 2026" />
+    </div>
+    <div class="form-field">
+      <label for="p-excerpt">Short summary (shows in the Field Log list)</label>
+      <input type="text" id="p-excerpt" placeholder="One sentence about what happened" />
+    </div>
+    <div class="form-field">
+      <label for="p-body">Full write-up</label>
+      <textarea id="p-body" required placeholder="What did the Brigade do this month? Who was there, what got done, what's next."></textarea>
+    </div>
+    <button type="submit" class="btn btn-gold">Submit for Review</button>
+    <div id="publishStatus" class="status-msg"></div>
+  </form>
+
+  <div id="myPosts" style="margin-top:36px;">
+    <div class="eyebrow" style="margin-bottom:12px;">Your Submissions</div>
+    <p style="color:var(--ink-soft); font-size:0.9rem;">Loading…</p>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+  function esc(str) {
+    const d = document.createElement('div');
+    d.textContent = str || '';
+    return d.innerHTML;
+  }
+
+  const loginGate = document.getElementById('loginGate');
+  const publishArea = document.getElementById('publishArea');
+
+  async function checkSession() {
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    if (session) {
+      loginGate.style.display = 'none';
+      publishArea.style.display = 'block';
+      document.getElementById('whoami').textContent = session.user.email;
+      loadMyPosts(session.user.id);
+    } else {
+      loginGate.style.display = 'block';
+      publishArea.style.display = 'none';
+    }
+  }
+  checkSession();
+
+  document.getElementById('loginBtn').addEventListener('click', async () => {
+    const email = document.getElementById('w-email').value;
+    const password = document.getElementById('w-pass').value;
+    const statusEl = document.getElementById('loginStatus');
+    const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+    if (error) {
+      statusEl.textContent = "Sign in failed — check your email and password.";
+      statusEl.className = 'status-msg err';
+    } else {
+      checkSession();
+    }
+  });
+
+  document.getElementById('signOutBtn').addEventListener('click', async (e) => {
+    e.preventDefault();
+    await supabaseClient.auth.signOut();
+    checkSession();
+  });
+
+  document.getElementById('postForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const statusEl = document.getElementById('publishStatus');
+    const { data: { session } } = await supabaseClient.auth.getSession();
+
+    // status is always forced to 'pending' here AND at the database level
+    // (see supabase-schema.sql) — writers can never publish directly.
+    const { error } = await supabaseClient.from('posts').insert({
+      title: document.getElementById('p-title').value,
+      excerpt: document.getElementById('p-excerpt').value,
+      body: document.getElementById('p-body').value,
+      author_id: session.user.id,
+      author_name: session.user.email,
+      status: 'pending'
+    });
+
+    if (error) {
+      statusEl.textContent = "Could not submit: " + error.message;
+      statusEl.className = 'status-msg err';
+    } else {
+      statusEl.textContent = "Submitted — an admin will review it soon.";
+      statusEl.className = 'status-msg ok';
+      e.target.reset();
+      loadMyPosts(session.user.id);
+    }
+  });
+
+  async function loadMyPosts(userId) {
+    const el = document.getElementById('myPosts');
+    const { data } = await supabaseClient
+      .from('posts')
+      .select('title, status, submitted_at')
+      .eq('author_id', userId)
+      .order('submitted_at', { ascending: false });
+
+    if (!data || !data.length) {
+      el.innerHTML = `<div class="eyebrow" style="margin-bottom:12px;">Your Submissions</div><p style="color:var(--ink-soft); font-size:0.9rem;">Nothing submitted yet.</p>`;
+      return;
+    }
+
+    const statusColor = { pending: 'var(--lion-gold-deep)', published: 'var(--good)', rejected: 'var(--urgency)' };
+
+    el.innerHTML = `<div class="eyebrow" style="margin-bottom:12px;">Your Submissions</div>` + data.map(p => `
+      <div style="display:flex; justify-content:space-between; padding:10px 0; border-bottom:1px solid var(--line); font-size:0.9rem;">
+        <span>${esc(p.title)}</span>
+        <span style="font-family:var(--font-mono); color:${statusColor[p.status]}; text-transform:uppercase; font-size:0.78rem;">${esc(p.status)}</span>
+      </div>
+    `).join('');
+  }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Our Board — Lions Club Brigade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@500;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a href="index.html" class="brand"><span class="brand-mark">LB</span>Lions Club Brigade</a>
+    <nav class="main-nav">
+      <a href="index.html">Home</a>
+      <a href="blog.html">Field Log</a>
+      <a href="board.html" class="active">Our Board</a>
+      <a href="transparency.html">Transparency</a>
+      <a href="events.html">Events</a>
+    </nav>
+    <a href="index.html#donate" class="btn btn-outline" style="padding:9px 18px;">Donate</a>
+  </div>
+</header>
+
+<section style="padding-bottom:0;">
+  <div class="wrap">
+    <div class="eyebrow">Accountable People, Not Just a Name</div>
+    <h1>Meet the Board</h1>
+    <p style="max-width:60ch; color:var(--ink-soft);">The people who sign off on every project and every rupee spent.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div id="boardGrid" class="member-grid">
+      <p style="color:var(--ink-soft);">Loading board members…</p>
+    </div>
+  </div>
+</section>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div>Lions Club Brigade · Community Service Chapter · Bengaluru</div>
+    <div class="footer-links"><a href="index.html">Home</a><a href="transparency.html">Transparency</a></div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+  function esc(str) {
+    const d = document.createElement('div');
+    d.textContent = str || '';
+    return d.innerHTML;
+  }
+
+  async function loadBoard() {
+    const el = document.getElementById('boardGrid');
+    const { data, error } = await supabaseClient
+      .from('board_members')
+      .select('full_name, role_title, bio, photo_url')
+      .order('display_order', { ascending: true });
+
+    if (error || !data || data.length === 0) {
+      el.innerHTML = `<p style="color:var(--ink-soft);">No board members added yet — add them in Supabase → Table Editor → board_members. See README.md.</p>`;
+      return;
+    }
+
+    el.innerHTML = data.map(b => `
+      <div class="board-card">
+        <div class="board-photo">
+          ${b.photo_url ? `<img src="${esc(b.photo_url)}" alt="${esc(b.full_name)}" />` : esc(b.full_name.split(' ').map(n => n[0]).join('').slice(0,2))}
+        </div>
+        <div class="board-info">
+          <div style="font-family:var(--font-display); font-size:1.05rem;">${esc(b.full_name)}</div>
+          <div class="board-role">${esc(b.role_title)}</div>
+          <p style="font-size:0.88rem; color:var(--ink-soft); margin-top:8px;">${esc(b.bio || '')}</p>
+        </div>
+      </div>
+    `).join('');
+  }
+  loadBoard();
+</script>
+
+</body>
+</html>
